@@ -1,0 +1,50 @@
+rules_version = '2';
+// Ricettario di casa: entra solo chi ha creato il ricettario e chi ha il codice di invito.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMember() {
+      return signedIn() && exists(/databases/$(database)/documents/membri/$(request.auth.uid));
+    }
+    function isOwner() {
+      return isMember() && get(/databases/$(database)/documents/membri/$(request.auth.uid)).data.ruolo == 'proprietario';
+    }
+    function started() { return exists(/databases/$(database)/documents/config/invito); }
+    function ownerAfter() {
+      return getAfter(/databases/$(database)/documents/membri/$(request.auth.uid)).data.ruolo == 'proprietario';
+    }
+    function goodCode(c) { return c is string && c.size() >= 6 && c.size() <= 40; }
+
+    match /config/stato {
+      allow get: if signedIn();
+      allow create: if signedIn() && !started() && ownerAfter()
+        && request.resource.data.keys().hasOnly(['pronto']);
+    }
+    match /config/invito {
+      allow get: if isMember();
+      allow create: if signedIn() && !started() && ownerAfter()
+        && request.resource.data.keys().hasOnly(['codice']) && goodCode(request.resource.data.codice);
+      allow update: if isOwner()
+        && request.resource.data.keys().hasOnly(['codice']) && goodCode(request.resource.data.codice);
+    }
+    match /membri/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isMember());
+      allow list: if isMember();
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['ruolo', 'codice', 'nome', 'email', 'n'])
+        && (
+          (request.resource.data.ruolo == 'proprietario' && !started()
+            && goodCode(getAfter(/databases/$(database)/documents/config/invito).data.codice))
+          ||
+          (request.resource.data.ruolo == 'membro' && started()
+            && request.resource.data.codice == get(/databases/$(database)/documents/config/invito).data.codice)
+        );
+      allow delete: if isOwner() && uid != request.auth.uid;
+    }
+    match /recipes/{id} { allow read, write: if isMember(); }
+    match /spesa/{id} { allow read, write: if isMember(); }
+    match /liste/{id} { allow read, write: if isMember(); }
+    match /foto/{id} { allow read, write: if isMember(); }
+    match /data/users/{uid}/{doc} { allow read, write: if isMember() && request.auth.uid == uid; }
+  }
+}
