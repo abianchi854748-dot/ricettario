@@ -1007,7 +1007,7 @@ const panel=(t,body)=>`<section class="panel"><h2>${t}</h2>${body}</section>`;
 const ALPH="abcdefghjkmnpqrstuvwxyz23456789";
 const newCode=()=>{const a=new Uint32Array(8);crypto.getRandomValues(a);return [...a].map(x=>ALPH[x%ALPH.length]).join("")};
 const cleanCode=v=>String(v||"").trim().toLowerCase().replace(/\s+/g,"");
-const AUTHMSG={"auth/invalid-credential":"Email o password non corrette.","auth/wrong-password":"Email o password non corrette.","auth/user-not-found":"Non esiste un account con questa email: scegli Crea un account.","auth/email-already-in-use":"Esiste già un account con questa email: usa Accedi.","auth/weak-password":"La password deve avere almeno 6 caratteri.","auth/invalid-email":"L'email non è scritta bene.","auth/missing-password":"Scrivi la password.","auth/popup-blocked":"Il browser ha bloccato la finestra di Google: riprova, oppure usa email e password.","auth/network-request-failed":"Non c'è connessione: riprova quando sei in rete.","auth/too-many-requests":"Troppi tentativi: riprova tra qualche minuto.","auth/operation-not-allowed":"Questo tipo di accesso non è attivo nel progetto Firebase.","auth/unauthorized-domain":"Questo indirizzo non è autorizzato nel progetto Firebase (Authentication, Impostazioni, Domini autorizzati)."};
+const AUTHMSG={"auth/invalid-credential":"Email o password non corrette.","auth/wrong-password":"Email o password non corrette.","auth/user-not-found":"Non esiste un account con questa email: scegli Crea un account.","auth/email-already-in-use":"Esiste già un account con questa email: usa Accedi.","auth/weak-password":"La password deve avere almeno 6 caratteri.","auth/invalid-email":"L'email non è scritta bene.","auth/missing-password":"Scrivi la password.","auth/network-request-failed":"Non c'è connessione: riprova quando sei in rete.","auth/too-many-requests":"Troppi tentativi: riprova tra qualche minuto.","auth/operation-not-allowed":"Questo tipo di accesso non è attivo nel progetto Firebase.","auth/unauthorized-domain":"Questo indirizzo non è autorizzato nel progetto Firebase."};
 const authMsg=e=>AUTHMSG[e&&e.code]||"Accesso non riuscito"+(e&&e.code?` (${e.code}).`:".");
 
 const cfg=window.FIREBASE_CONFIG;
@@ -1016,7 +1016,7 @@ else boot();
 
 function boot(){
   const app=F.initializeApp(cfg);
-  const auth=F.initializeAuth(app,{persistence:[F.indexedDBLocalPersistence,F.browserLocalPersistence],popupRedirectResolver:F.browserPopupRedirectResolver});
+  const auth=F.initializeAuth(app,{persistence:[F.indexedDBLocalPersistence,F.browserLocalPersistence]});
   let fs;
   try{fs=F.initializeFirestore(app,{ignoreUndefinedProperties:true,localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})})}
   catch(e){fs=F.initializeFirestore(app,{ignoreUndefinedProperties:true})}
@@ -1026,9 +1026,7 @@ function boot(){
   /* --- accesso --- */
   function showLogin(err){
     const reg=mode==="reg";
-    show(panel(reg?"Crea un account":"Accedi",`<p>${reg?"Scegli la tua email e una password. Dopo ti servirà il codice di invito.":"Entra con il tuo account per vedere le ricette e le liste della spesa."}</p>
-      <button class="btn" type="button" id="gGoogle">Entra con Google</button>
-      <div class="or">oppure con email</div>
+    show(panel(reg?"Crea un account":"Accedi",`<p>${reg?"Scegli la tua email e una password. Dopo ti servirà il codice di invito.":"Entra con la tua email e la tua password per vedere le ricette e le liste della spesa."}</p>
       <form id="gForm"><div class="fld"><label class="f" for="gMail">Email</label><input class="t" id="gMail" type="email" autocomplete="email" required></div>
       <div class="fld"><label class="f" for="gPass">Password${reg?" (almeno 6 caratteri)":""}</label><input class="t" id="gPass" type="password" autocomplete="${reg?"new-password":"current-password"}" minlength="6" required></div>
       <button class="btn primary" type="submit" id="gGo">${reg?"Crea l'account":"Accedi"}</button></form>
@@ -1037,7 +1035,6 @@ function boot(){
       ${reg?"":'<p style="margin:4px 0 0"><button class="linkb" type="button" id="gReset">Ho dimenticato la password</button></p>'}`));
     const E=m=>{const p=$("#gErr");p.textContent=m;p.hidden=!m};
     $("#gMode").onclick=()=>{mode=reg?"login":"reg";showLogin()};
-    $("#gGoogle").onclick=async()=>{if(busy)return;busy=true;E("");try{await F.signInWithPopup(auth,new F.GoogleAuthProvider())}catch(e){if(e.code!=="auth/popup-closed-by-user"&&e.code!=="auth/cancelled-popup-request")E(authMsg(e))}busy=false};
     $("#gForm").onsubmit=async ev=>{ev.preventDefault();if(busy)return;busy=true;E("");const b=$("#gGo");b.disabled=true;
       const m=$("#gMail").value.trim(),pw=$("#gPass").value;
       try{reg?await F.createUserWithEmailAndPassword(auth,m,pw):await F.signInWithEmailAndPassword(auth,m,pw)}catch(e){E(authMsg(e));b.disabled=false}
