@@ -227,18 +227,12 @@ select.t{height:46px}
 .x{flex:none;width:38px;height:38px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-size:24px;line-height:1;cursor:pointer}
 .x:hover{background:var(--bg);color:var(--tomato)}
 .cook{background:#1b130d;color:#f6ead9;overflow:hidden;z-index:35}
-.cook:not([hidden]){display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
-.cook .cbar{grid-row:1}.cook .tstrip{grid-row:2}.cook .cmain{grid-row:3}.cook .cnav{grid-row:4}
-.tstrip{display:flex;flex-wrap:wrap;gap:8px;padding:10px max(4vw,16px);border-bottom:1px solid #3a2a1f;background:#241a12}
-.tmr{display:flex;align-items:center;gap:10px;border:1px solid #4a3627;border-radius:12px;padding:4px 4px 4px 12px}
-.tmr .tl{font-size:14px;color:#c9b6a2}
-.tmr b{font:700 24px/1 "Zilla Slab",serif;font-variant-numeric:tabular-nums;min-width:4ch}
-.tmr .cbtn{min-height:40px}
-.tmr.done{background:#b8361e;border-color:#b8361e;color:#fff;animation:ring 1s ease-in-out infinite alternate}
-.tmr.done .tl{color:#ffe3d6}
-@keyframes ring{from{opacity:1}to{opacity:.65}}
+.cook:not([hidden]){display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.tnote{align-self:flex-start;display:flex;align-items:center;gap:14px;margin-top:26px;padding:14px 20px 14px 16px;border:2px solid #f0805f;border-radius:14px;background:rgba(240,128,95,.12)}
+.tnote svg{flex:none;color:#f0805f}
+.tnote span{display:block;font-size:15px;font-weight:600;color:#f0b9a5}
+.tnote b{display:block;font:700 clamp(24px,3.6vw,34px)/1.15 "Zilla Slab",serif;color:#fff4e6}
 .tbtns{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
-.cbtn.tbtn{border-color:#f0805f;color:#f6ead9}
 .cbar,.cnav{display:flex;align-items:center;gap:10px;padding:12px max(4vw,16px)}
 .cbar{border-bottom:1px solid #3a2a1f}
 .ctitle{flex:1;text-align:center;min-width:0}
@@ -362,7 +356,7 @@ const LK="ricettario-personale",LL="ricettario-lista",LO="ricettario-ordine";
 Object.assign(S,{items:new Map(),lists:[],spLoaded:false,spErr:false,lista:"principale",lsLoaded:false,okWant:new Map(),okBusy:new Set(),nameFn:null});
 try{S.lista=localStorage.getItem(LL)||"principale"}catch(e){}
 S.ord="az";try{const o=localStorage.getItem(LO);if(o==="new"||o==="cook")S.ord=o}catch(e){}
-S.timers=[];S.askedName=false;
+S.askedName=false;
 
 const notesOf=v=>Array.isArray(v)?v.filter(x=>x&&typeof x==="object"&&typeof x.t==="string"&&x.t.trim()).map(x=>({t:x.t,da:typeof x.da==="string"?x.da:"",n:+x.n||0})).slice(0,200):[];
 const clean=d=>{const r={titolo:str(d.titolo)||"Senza titolo",categoria:COL[d.categoria]?d.categoria:"Altro",porzioni:str(d.porzioni),preparazione:str(d.preparazione),cottura:str(d.cottura),ingredienti:arr(d.ingredienti),passi:arr(d.passi),note:str(d.note),fonte:str(d.fonte),etichette:tagsOf(d.etichette),fotoId:okId(d.fotoId),creata:+d.creata||0,modificata:+d.modificata||0,notecottura:notesOf(d.notecottura),cucinata:Math.max(0,Math.floor(+d.cucinata||0)),ultima:+d.ultima||0,prima:+d.prima||0};r._h=norm([r.titolo,r.categoria,r.etichette.join(" "),r.ingredienti.join(" "),r.note,r.fonte].join(" "));return r};
@@ -643,7 +637,7 @@ function ensureName(){
   return new Promise(res=>askName("Come ti chiami?","",v=>{setName(v);res()},{...NAMEO,no:res}));
 }
 
-/* modalita cucina: timer */
+/* modalita cucina: tempi da rispettare */
 const NW={"un paio di":2,un:1,uno:1,una:1,"un'":1,due:2,tre:3,quattro:4,cinque:5,sei:6,sette:7,otto:8,nove:9,dieci:10,undici:11,dodici:12,tredici:13,quattordici:14,quindici:15,sedici:16,diciassette:17,diciotto:18,diciannove:19,venti:20,venticinque:25,trenta:30,trentacinque:35,quaranta:40,quarantacinque:45,cinquanta:50,sessanta:60,novanta:90};
 const NUMW="\\d+(?:[.,]\\d+)?|"+Object.keys(NW).sort((a,b)=>b.length-a.length).join("|");
 const DRX=new RegExp("(?:(un|tre)\\s+quart[oi]\\s+d['’]\\s?ora)|(mezz['’]?\\s?ora)|(?:("+NUMW+")\\s*(?:(?:-|–|o|a|\\/)\\s*(?:"+NUMW+")\\s*)?(ore|ora|h|minuti|minuto|min\\.?|m['’]|secondi|secondo|sec\\.?|s|')(?![a-zàèéìòù])(?:\\s*e\\s*mezz[ao])?)","gi");
@@ -652,70 +646,66 @@ function durations(text){
   const out=[];let m;DRX.lastIndex=0;const t=text.replace(/’/g,"'");
   while((m=DRX.exec(t))){
     if(/[a-zàèéìòù\d.,]/i.test(t[m.index-1]||" ")){DRX.lastIndex=m.index+1;continue}
-    let sec=0;const tail=t.slice(m.index+m[0].length);
+    let sec=0,end=m.index+m[0].length;const tail=t.slice(end);
     if(m[1])sec=(m[1].toLowerCase()==="tre"?45:15)*60;
     else if(m[2])sec=1800;
     else{const v=numOf(m[3]),u=m[4].toLowerCase();if(!(v>0))continue;
       sec=/^(ore|ora|h)$/.test(u)?v*3600:/^s/.test(u)?v:v*60;
-      if(/e\s*mezz[ao]$/i.test(m[0]))sec+=/^(ore|ora|h)$/.test(u)?1800:30;
-      if(/^(ore|ora|h)$/.test(u)){const mm=tail.match(/^\s*(?:e\s*)?(\d+)\s*(?:minuti|minuto|min\.?|m'?)(?![a-zàèéìòù])/i);if(mm){sec+=+mm[1]*60;DRX.lastIndex+=mm[0].length}}
+      if(/^(ore|ora|h)$/.test(u)){const mm=tail.match(/^\s*(?:e\s*)?(\d+)\s*(?:minuti|minuto|min\.?|m'?)(?![a-zàèéìòù])/i);if(mm){sec+=+mm[1]*60;DRX.lastIndex+=mm[0].length;end+=mm[0].length}}
     }
-    sec=Math.round(sec);if(sec<5||sec>48*3600)continue;
-    if(!out.includes(sec))out.push(sec);if(out.length>=3)break;
+    if(sec<5||sec>48*3600)continue;
+    let st=m.index;if(/\sa\s/i.test(m[0])){const pm=t.slice(0,st).match(/(?:^|\s)(da\s+)$/i);if(pm)st-=pm[1].length}
+    const ph=text.slice(st,end).trim().replace(/\s+/g," ").replace(/\.$/,"");
+    if(!out.some(x=>norm(x)===norm(ph)))out.push(ph);if(out.length>=3)break;
   }
   return out;
 }
-const fmtDur=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return[h&&h+" h",m&&m+" min",x&&!h&&x+" s"].filter(Boolean).join(" ")||"0 s"};
-const clock=ms=>{const s=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+":"+String(m).padStart(2,"0"):String(m))+":"+String(x).padStart(2,"0")};
-let AC=null;
-function audioOn(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();const o=AC.createOscillator(),g=AC.createGain();g.gain.value=0;o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+.01)}catch(e){}}
-function beep(){if(!AC)return;try{const t=AC.currentTime;for(let i=0;i<3;i++){const o=AC.createOscillator(),g=AC.createGain();o.type="square";o.frequency.value=880;g.gain.setValueAtTime(0,t+i*.28);g.gain.linearRampToValueAtTime(.18,t+i*.28+.02);g.gain.linearRampToValueAtTime(0,t+i*.28+.2);o.connect(g).connect(AC.destination);o.start(t+i*.28);o.stop(t+i*.28+.22)}}catch(e){}}
-function startTimer(step,sec){
-  audioOn();
-  if(S.timers.some(x=>x.s===step&&x.dur===sec&&!x.done)){toast("Questo timer è già partito.");return}
-  if(S.timers.length>=6){toast("Ci sono già 6 timer: fermane uno.");return}
-  S.timers.push({id:rid(),s:step,dur:sec,end:Date.now()+sec*1000,done:false,rang:0});
-  renderTimers();tick();
+const CLOCK='<svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 9v4l3 2M9 2h6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
+const timeNote=s=>{const ds=durations(s);return ds.length?`<div class="tnote" role="note">${CLOCK}<div><span>${ds.length>1?"Tempi da rispettare":"Tempo da rispettare"}</span><b>${ds.map(esc).join(", ")}</b></div></div>`:""};
+
+/* modalita cucina: resta aperta anche se si esce dal sito */
+const LC="ricettario-cucina";
+function saveCook(){const c=S.cook;if(!c)return;try{localStorage.setItem(LC,JSON.stringify({id:c.id,i:c.i,srv:S.v&&S.v.id===c.id?S.v.srv:null,t:Date.now()}))}catch(e){}}
+function forgetCook(){try{localStorage.removeItem(LC)}catch(e){}}
+function restoreCook(){
+  if(S.cookTried||S.cook||!S.loaded)return;
+  let c=null;try{c=JSON.parse(localStorage.getItem(LC)||"null")}catch(e){}
+  if(!c||typeof c.id!=="string"||Date.now()-(+c.t||0)>48*3600e3){S.cookTried=true;forgetCook();return}
+  const r=S.recipes.get(c.id);
+  if(!r||!r.passi.length){if(S.fresh){S.cookTried=true;forgetCook()}return}
+  S.cookTried=true;
+  if(!$("#editor").hidden)return;
+  S.open=c.id;S.v={id:c.id,srv:typeof c.srv==="number"&&c.srv>0&&c.srv<=99?c.srv:null,sel:new Set()};
+  if(decodeURIComponent(location.hash.slice(1))!=="ricetta-"+c.id)location.hash="ricetta-"+c.id;
+  if(!$("#spesa").hidden){$("#spesa").hidden=true;$("#spesa").innerHTML=""}
+  renderDetail();openCook(+c.i||0);
 }
-function stopTimer(id){S.timers=S.timers.filter(x=>x.id!==id);renderTimers()}
-function renderTimers(){
-  const T=$("#tstrip");if(!T)return;
-  T.hidden=!S.timers.length;
-  T.innerHTML=S.timers.map(x=>`<div class="tmr${x.done?" done":""}" role="timer"><span class="tl">Passo ${x.s+1}, ${esc(fmtDur(x.dur))}</span><b data-tid="${esc(x.id)}">${x.done?"Finito":clock(x.end-Date.now())}</b><button class="cbtn" data-act="tstop" data-id="${esc(x.id)}">${x.done?"OK":"Ferma"}</button></div>`).join("");
-  clearInterval(S.tick);if(S.timers.some(x=>!x.done||x.rang<20))S.tick=setInterval(tick,500);
+function wakeOn(){
+  const ck=S.cook;if(!ck||ck.wake||ck.waking||!navigator.wakeLock||!navigator.wakeLock.request||document.visibilityState!=="visible")return;
+  ck.waking=true;
+  navigator.wakeLock.request("screen").then(w=>{ck.waking=false;if(S.cook!==ck){w.release().catch(()=>{});return}ck.wake=w;$("#wake").hidden=false;
+    w.addEventListener("release",()=>{if(ck.wake===w){ck.wake=null;const x=$("#wake");if(x&&S.cook===ck)x.hidden=true}})}).catch(()=>{ck.waking=false});
 }
-function tick(){
-  const now=Date.now();let changed=false;
-  for(const x of S.timers){
-    if(!x.done&&now>=x.end){x.done=true;changed=true;toast(`Timer finito: passo ${x.s+1}, ${fmtDur(x.dur)}`);try{navigator.vibrate&&navigator.vibrate([400,200,400,200,400])}catch(e){}}
-    if(x.done&&x.rang<20&&now>=(x.next||0)){beep();x.rang++;x.next=now+2000}
-    if(!x.done){const el=document.querySelector(`[data-tid="${x.id}"]`);if(el)el.textContent=clock(x.end-now)}
-  }
-  if(changed)renderTimers();
-  if(!S.timers.some(x=>!x.done||x.rang<20))clearInterval(S.tick);
-}
-function exitCook(){
-  if(S.timers.some(x=>!x.done)){askConfirm("Uscire dalla modalità cucina?","I timer in corso si fermano.","Esci",closeCook);return}
-  closeCook();
-}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")wakeOn();else saveCook()});
 
 /* modalita cucina */
-function openCook(){
+function openCook(at){
   const r=S.recipes.get(S.open);if(!r||!r.passi.length)return;
   const f=factor(r),C=$("#cook");
-  const slides=r.passi.map((s,i)=>{const ds=durations(s);return`<section class="slide" aria-label="Passo ${i+1}"><div class="cn">Passo ${i+1} di ${r.passi.length}</div><p>${esc(s)}</p>${ds.length?`<div class="tbtns">${ds.map(d=>`<button class="cbtn tbtn" data-act="tstart" data-s="${i}" data-sec="${d}">Avvia timer ${esc(fmtDur(d))}</button>`).join("")}</div>`:""}</section>`}).join("")+`<section class="slide" aria-label="Fine"><div class="cn">Fatto</div><p>Buon appetito.</p><div class="tbtns" style="margin-top:28px">${canS()?'<button class="cbtn" data-act="cooked" id="ckDone" aria-pressed="false">L\'ho cucinata oggi</button>':""}<button class="cbtn go" data-act="cexit">Torna alla ricetta</button></div></section>`;
+  const slides=r.passi.map((s,i)=>`<section class="slide" aria-label="Passo ${i+1}"><div class="cn">Passo ${i+1} di ${r.passi.length}</div><p>${esc(s)}</p>${timeNote(s)}</section>`).join("")+`<section class="slide" aria-label="Fine"><div class="cn">Fatto</div><p>Buon appetito.</p><div class="tbtns" style="margin-top:28px">${canS()?'<button class="cbtn" data-act="cooked" id="ckDone" aria-pressed="false">L\'ho cucinata oggi</button>':""}<button class="cbtn go" data-act="cexit">Torna alla ricetta</button></div></section>`;
   const ing=r.ingredienti.map(x=>isSub(x)?`<li class="sub">${esc(x.replace(/:\s*$/,""))}</li>`:`<li>${scaleLine(x,f).h}</li>`).join("")||"<li>Nessun ingrediente indicato.</li>";
-  C.innerHTML=`<div class="cbar"><button class="cbtn" data-act="cexit">Esci</button><div class="ctitle"><strong>${esc(r.titolo)}</strong><span id="cpos"></span><span class="wake" id="wake" hidden>schermo sempre acceso</span></div><button class="cbtn" data-act="cing" id="cingB" aria-pressed="false">Ingredienti</button></div><div class="tstrip" id="tstrip" aria-label="Timer" hidden></div><div class="cmain" id="cmain"><div class="track" id="track" tabindex="0" aria-label="Passaggi">${slides}</div><aside class="cing" id="cingP" hidden><h3>Ingredienti</h3><p>${esc(r.ingredienti.length?srvLabel(r):"")}</p><ul>${ing}</ul></aside></div><div class="cnav"><button class="cbtn" data-act="cprev" id="cprev">Indietro</button><div class="prog"><i id="cprog"></i></div><button class="cbtn go" data-act="cnext" id="cnext">Avanti</button></div>`;
-  const ck={i:0,n:r.passi.length+1,wake:null};S.cook=ck;
+  C.innerHTML=`<div class="cbar"><button class="cbtn" data-act="cexit">Esci</button><div class="ctitle"><strong>${esc(r.titolo)}</strong><span id="cpos"></span><span class="wake" id="wake" hidden>schermo sempre acceso</span></div><button class="cbtn" data-act="cing" id="cingB" aria-pressed="false">Ingredienti</button></div><div class="cmain" id="cmain"><div class="track" id="track" tabindex="0" aria-label="Passaggi">${slides}</div><aside class="cing" id="cingP" hidden><h3>Ingredienti</h3><p>${esc(r.ingredienti.length?srvLabel(r):"")}</p><ul>${ing}</ul></aside></div><div class="cnav"><button class="cbtn" data-act="cprev" id="cprev">Indietro</button><div class="prog"><i id="cprog"></i></div><button class="cbtn go" data-act="cnext" id="cnext">Avanti</button></div>`;
+  const n=r.passi.length+1,ck={id:r.id,i:Math.max(0,Math.min(n-1,at|0)),n,wake:null};S.cook=ck;
   C.hidden=false;lock();
   $("#track").addEventListener("scroll",onTrack,{passive:true});
-  updCook();updCookDone();renderTimers();$("#cnext").focus();
-  if(navigator.wakeLock&&navigator.wakeLock.request){navigator.wakeLock.request("screen").then(w=>{if(S.cook===ck){ck.wake=w;$("#wake").hidden=false}else w.release().catch(()=>{})}).catch(()=>{})}
+  updCook();updCookDone();$("#cnext").focus({preventScroll:true});
+  if(ck.i)requestAnimationFrame(()=>{if(S.cook===ck)goCook(ck.i,true)});
+  wakeOn();
 }
 function onTrack(){const t=$("#track");if(!t||!S.cook)return;const i=Math.round(t.scrollLeft/Math.max(1,t.clientWidth));if(i!==S.cook.i){S.cook.i=Math.max(0,Math.min(S.cook.n-1,i));updCook()}}
-function updCook(){const c=S.cook,last=c.n-1;$("#cpos").textContent=c.i<last?`Passo ${c.i+1} di ${last}`:"Fine";$("#cprog").style.width=Math.round(Math.min(c.i+1,last)/last*100)+"%";$("#cprev").disabled=c.i===0;$("#cnext").disabled=c.i>=last;$("#cnext").textContent=c.i===last-1?"Fine":"Avanti"}
+function updCook(){const c=S.cook,last=c.n-1;$("#cpos").textContent=c.i<last?`Passo ${c.i+1} di ${last}`:"Fine";$("#cprog").style.width=Math.round(Math.min(c.i+1,last)/last*100)+"%";$("#cprev").disabled=c.i===0;$("#cnext").disabled=c.i>=last;$("#cnext").textContent=c.i===last-1?"Fine":"Avanti";saveCook()}
 function goCook(i,instant){const t=$("#track");if(!t||!S.cook)return;i=Math.max(0,Math.min(S.cook.n-1,i));t.scrollTo({left:i*t.clientWidth,behavior:instant||reduced()?"auto":"smooth"});S.cook.i=i;updCook()}
-function closeCook(){if(!S.cook)return;if(S.cook.wake)S.cook.wake.release().catch(()=>{});S.cook=null;S.timers=[];clearInterval(S.tick);const C=$("#cook");C.hidden=true;C.innerHTML="";lock()}
+function closeCook(){if(!S.cook)return;forgetCook();const w=S.cook.wake;S.cook=null;if(w)w.release().catch(()=>{});const C=$("#cook");C.hidden=true;C.innerHTML="";lock()}
 function toggleCookIng(){const b=$("#cingB"),open=b.getAttribute("aria-pressed")!=="true";b.setAttribute("aria-pressed",open);$("#cingP").hidden=!open;$("#cmain").classList.toggle("wi",open);requestAnimationFrame(()=>goCook(S.cook.i,true))}
 
 /* PDF */
@@ -950,9 +940,7 @@ document.addEventListener("click",e=>{
   else if(a==="srvreset"){S.v.srv=null;renderDetail()}
   else if(a==="addlist")addToList();
   else if(a==="cook")openCook();
-  else if(a==="cexit")exitCook();
-  else if(a==="tstart")startTimer(+b.dataset.s,+b.dataset.sec);
-  else if(a==="tstop")stopTimer(b.dataset.id);
+  else if(a==="cexit")closeCook();
   else if(a==="cooked")toggleCooked();
   else if(a==="ndel")delNote(+b.dataset.i);
   else if(a==="cprev")goCook(S.cook.i-1);
@@ -1008,7 +996,7 @@ document.addEventListener("keydown",e=>{
     else if(!$("#nameM").hidden)nameClose();
     else if(!$("#copyM").hidden)$("#copyM").hidden=true;
     else if(!$("#modal").hidden)closeModal();
-    else if(S.cook)exitCook();
+    else if(S.cook)closeCook();
     else if(!$("#editor").hidden)return;
     else if(!$("#spesa").hidden||S.open)location.hash="";
   }
@@ -1030,6 +1018,7 @@ function renderAll(){
   renderChips();renderList();
   if(S.open&&!$("#detail").hidden)renderDetail();
   if(S.cook)updCookDone();
+  restoreCook();
   if(S.pendingEd&&S.loaded&&S.can){const p=S.pendingEd;S.pendingEd=null;openEditor(p.id&&S.recipes.has(p.id)?p.id:null,{...p.v,raw:p.raw})}
 }
 async function start(saved){
