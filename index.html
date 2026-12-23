@@ -392,11 +392,20 @@ function toast(msg){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTi
 function lock(){document.body.classList.toggle("lock",["#detail","#spesa","#novita","#editor","#cook"].some(s=>!$(s).hidden))}
 
 /* dosi */
-function porz(r){const m=r.porzioni.match(/^(.*?)(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?(.*)$/);if(!m)return{base:null,unit:""};return{base:parseFloat(m[2].replace(",","."))||null,unit:(m[1]+" "+m[3]).replace(/^\s*per\s+/i,"").replace(/\s+/g," ").trim()}}
+const MISURA=/^\s*(?:[x×]|cm|mm|m|g|gr|hg|kg|l|lt|ml|cl|dl|litr[oi]|gramm[oi]|°|%|")(?![a-zà-ù])/i;
+function porz(r){
+  const s=r.porzioni,re=/\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?/g;let m;
+  while((m=re.exec(s))){
+    const pre=s.slice(0,m.index),post=s.slice(m.index+m[0].length);
+    if(/[\p{L}\d]$|[x×]\s*$/iu.test(pre)||MISURA.test(post))continue;
+    const base=parseFloat(m[0].replace(",","."));if(base>0)return{base,pre,post};
+  }
+  return{base:null,pre:"",post:""};
+}
 const curSrv=r=>S.v&&S.v.srv!=null?S.v.srv:(porz(r).base||1);
 const factor=r=>{const p=porz(r);return p.base?curSrv(r)/p.base:curSrv(r)};
 const fmtN=x=>String(Math.round(x*100)/100).replace(".",",");
-const srvLabel=r=>{const p=porz(r);return p.base?`${fmtN(curSrv(r))} ${p.unit||"porzioni"}`:`dosi × ${fmtN(curSrv(r))}`};
+const srvLabel=r=>{const p=porz(r),n=fmtN(curSrv(r));if(!p.base)return`dosi × ${n}`;const t=x=>x.replace(/^\s*per\s+/i,"").replace(/\s+/g," ").trim();return t(p.pre+p.post)?t(p.pre+n+p.post):`${n} porzioni`};
 function fmt(x,dec){
   if(x>=100)return String(Math.round(x/5)*5);
   if(x>=10)return String(Math.round(x));
@@ -530,7 +539,7 @@ function renderDetail(){
     const ing=r.ingredienti.map((x,i)=>isSub(x)?`<li class="sub">${esc(x.replace(/:\s*$/,""))}</li>`:`<li>${canS()?`<label><input type="checkbox" data-isel="${i}" ${S.v.sel.has(i)?"checked":""}><span>${scaleLine(x,f).h}</span></label>`:scaleLine(x,f).h}</li>`).join("")||'<li class="hint">Nessun ingrediente indicato.</li>';
     const steps=r.passi.map(x=>`<li><span>${esc(x)}</span></li>`).join("")||'<li class="hint">Nessun passaggio indicato.</li>';
     const when=r.modificata?new Date(r.modificata).toLocaleDateString("it-IT",{day:"numeric",month:"long",year:"numeric"}):"";
-    const facts=[r.preparazione&&"Preparazione: "+r.preparazione,r.cottura&&"Cottura: "+r.cottura].filter(Boolean).map(x=>`<span class="fact">${esc(x)}</span>`).join("")+(r.cucinata?`<span class="fact wrapf">Cucinata ${timesH(r.cucinata)}${r.ultima?", l'ultima il "+esc(shortDate(r.ultima)):""}</span>`:"");
+    const facts=[!p.base&&r.porzioni,r.preparazione&&"Preparazione: "+r.preparazione,r.cottura&&"Cottura: "+r.cottura].filter(Boolean).map(x=>`<span class="fact">${esc(x)}</span>`).join("")+(r.cucinata?`<span class="fact wrapf">Cucinata ${timesH(r.cucinata)}${r.ultima?", l'ultima il "+esc(shortDate(r.ultima)):""}</span>`:"");
     const notes=`<section class="cnotes"><h3>Note di cottura</h3>${r.notecottura.length?`<ul class="cnl">${r.notecottura.map((x,i)=>`<li><div class="nb"><p>${esc(x.t)}</p><span class="nw">${esc([x.da,x.n&&shortDate(x.n)].filter(Boolean).join(", "))}</span></div>${canS()?`<button class="x" data-act="ndel" data-i="${i}" aria-label="Togli questa nota">&times;</button>`:""}</li>`).join("")}</ul>`:`<p class="hint">Ancora nessuna nota. Scrivi qui com'è venuta, i tempi del tuo forno, cosa cambieresti la prossima volta.</p>`}${canS()?`<form class="noteF" id="noteF"><label class="sr" for="noteI">Nuova nota di cottura</label><textarea class="t" id="noteI" rows="3" maxlength="2000" placeholder="Es. Con il forno nuovo bastano 35 minuti"></textarea><div class="actions l"><button class="btn" type="submit" id="noteB">Aggiungi nota</button></div></form>`:""}</section>`;
     const tags=r.etichette.length?`<div class="tagrow">${r.etichette.map(t=>`<button class="tg" data-act="tagf" data-t="${esc(t)}" title="Mostra le ricette con questa etichetta">${esc(t)}</button>`).join("")}</div>`:"";
     const pf=P.pref.has(id),pv=P.prov.has(id);
@@ -775,7 +784,7 @@ async function makePDF(r){
   d.setFont("times","bold");d.setFontSize(26);col(BR);
   const tl=d.splitTextToSize(T(r.titolo),CW);d.text(tl,M,y+7);y+=tl.length*10.5+3;
   const p=porz(r);
-  const meta=[r.categoria,(p.base||f!==1)&&r.ingredienti.length?srvLabel(r):"",r.preparazione&&"Preparazione "+r.preparazione,r.cottura&&"Cottura "+r.cottura].filter(Boolean).join("   |   ");
+  const meta=[r.categoria,(p.base||f!==1)&&r.ingredienti.length?srvLabel(r):"",!p.base&&r.porzioni,r.preparazione&&"Preparazione "+r.preparazione,r.cottura&&"Cottura "+r.cottura].filter(Boolean).join("   |   ");
   d.setFont("helvetica","normal");d.setFontSize(10.5);col(MU);
   const ml=d.splitTextToSize(T(meta),CW);d.text(ml,M,y);y+=ml.length*5;
   if(r.etichette.length){const l=d.splitTextToSize(T(r.etichette.join(", ")),CW);d.text(l,M,y);y+=l.length*5}
